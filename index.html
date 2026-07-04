@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TBHコイン分布グラフ</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #10131a;
+      --panel: #171d27;
+      --panel-2: #111722;
+      --line: #2d3748;
+      --text: #e8eef7;
+      --muted: #9aa7ba;
+      --blue: #4f8cff;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+      background:
+        radial-gradient(circle at 15% 0%, rgba(79, 140, 255, 0.16), transparent 30%),
+        radial-gradient(circle at 85% 0%, rgba(239, 90, 115, 0.13), transparent 32%),
+        var(--bg);
+      color: var(--text);
+    }
+
+    main {
+      width: min(860px, calc(100% - 28px));
+      margin: 0 auto;
+      padding: 28px 0 44px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: clamp(20px, 3vw, 28px);
+      line-height: 1.2;
+    }
+
+    .lead {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.7;
+    }
+
+    .prob-grid {
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:18px;
+      align-items:start;
+    }
+    .prob-col{
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+    }
+
+    .prob-row {
+      display: grid;
+      gap: 8px;
+      padding: 11px 13px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #141b25;
+    }
+
+    .prob-row-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .prob-row-head .name {
+      font-weight: 800;
+      font-size: 14px;
+    }
+
+    .prob-row-head .sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .prob-bar {
+      display: flex;
+      height: 10px;
+      border-radius: 5px;
+      overflow: hidden;
+      background: #0c111a;
+    }
+
+    .prob-seg + .prob-seg { border-left: 1px solid rgba(8, 10, 16, 0.55); }
+
+    .prob-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px 14px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .prob-legend .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+
+    .prob-legend .pct {
+      color: var(--text);
+      font-weight: 700;
+      margin-left: 2px;
+    }
+
+    .draw-panel {
+      margin: 0 0 24px;
+      padding: 16px 16px 18px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--panel);
+    }
+
+    .draw-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .draw-controls select {
+      appearance: none;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 9px 12px;
+      font-size: 14px;
+      font-weight: 700;
+      min-width: 160px;
+    }
+
+    .draw-controls select:focus,
+    .draw-controls button:focus {
+      outline: 2px solid var(--blue);
+      outline-offset: 1px;
+    }
+
+    .draw-controls button {
+      appearance: none;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 9px 16px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      color: var(--text);
+      background: linear-gradient(180deg, #2a3550, #1c2436);
+      transition: transform .08s ease, background .15s ease;
+    }
+
+    .draw-controls button:hover {
+      background: linear-gradient(180deg, #33406a, #222c44);
+    }
+
+    .draw-controls button:active {
+      transform: translateY(1px) scale(.98);
+    }
+
+    #drawUntilBtn {
+      background: linear-gradient(180deg, #4a2f4f, #2c1c34);
+      border-color: #5a3a63;
+    }
+
+    #drawUntilBtn:hover {
+      background: linear-gradient(180deg, #5c3b63, #33223d);
+    }
+
+    .draw-result {
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--blue);
+      background: #141b25;
+      font-size: 16px;
+      font-weight: 800;
+      display: none;
+      letter-spacing: .01em;
+    }
+
+    .draw-result.show {
+      display: block;
+      animation: popIn .22s ease;
+    }
+
+    .draw-result .count {
+      color: var(--muted);
+      font-weight: 700;
+      margin-right: 6px;
+    }
+
+    @keyframes popIn {
+      from { transform: scale(.96); opacity: 0; }
+      to   { transform: scale(1);   opacity: 1; }
+    }
+
+    .r-common    { color: #c9ced7; }
+    .r-uncommon  { color: #58d783; }
+    .r-rare      { color: #68a9ff; }
+    .r-legendary { color: #f5c451; }
+    .r-immortal  { color: #ff7084; }
+    .r-arcana    { color: #bd8bff; }
+    .r-beyond    { color: #f28bc4; }
+    .r-celestial { color: #51d2d0; }
+    .r-divine    { color: #f4f7ff; }
+    .r-cosmic    { color: #ff9f43; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>TBHコイン分布グラフ</h1>
+  <p class="lead">
+  作成日2026年7月1日。参照元→https://taskbarhero.wiki/ja/offering<br>
+  ※コズミック以外は合計が100%ではないのは、参照元サイトの数値をそのまま掲載しているからです。なんで？<br>
+  ※排出装備レベルはユーザー独自調査なので正確性は保証できません。わからんことだらけ。
+</p>
+    <div class="draw-panel">
+      <div class="draw-controls">
+        <select id="raritySelect" aria-label="祈願するレアリティ"></select>
+        <button id="drawBtn" type="button">祈願</button>
+        <button id="drawUntilBtn" type="button">一番当たりが出るまで祈願</button>
+      </div>
+      <div id="drawResult" class="draw-result" role="status"></div>
+    </div>
+
+    <div id="list" class="prob-grid"></div>
+  </main>
+
+  <script>
+    const rarities = [
+      { key: "common",    name: "コモン",        cls: "r-common",    color: "#c9ced7" },
+      { key: "uncommon",  name: "アンコモン",     cls: "r-uncommon",  color: "#58d783" },
+      { key: "rare",      name: "レア",           cls: "r-rare",      color: "#68a9ff" },
+      { key: "legendary", name: "レジェンダリー", cls: "r-legendary", color: "#f5c451" },
+      { key: "immortal",  name: "イモータル",     cls: "r-immortal",  color: "#ff7084" },
+      { key: "arcana",    name: "アルカナ",       cls: "r-arcana",    color: "#bd8bff" },
+      { key: "beyond",    name: "ビヨンド",       cls: "r-beyond",    color: "#f28bc4" },
+      { key: "celestial", name: "セレスティアル", cls: "r-celestial", color: "#51d2d0" },
+      { key: "divine",    name: "ディバイン",   cls: "r-divine",    color: "#f4f7ff" },
+      { key: "cosmic",    name: "コズミック",     cls: "r-cosmic",    color: "#ff9f43" },
+    ];
+
+    const rarityByKey = new Map(rarities.map(r => [r.key, r]));
+
+    // xlsxから読み取ったデータ
+    // 各行: { from, label, outcomes: [{ to, p }] }
+    // pは割合（合計が1になるよう正規化）
+    const rows = [
+      {
+        from: "common", label: "コモン(装備レベル：1～40)合計98.4%",
+        outcomes: [
+          { to: "common",    p: 0.024 },
+          { to: "uncommon",  p: 0.12  },
+          { to: "rare",      p: 0.28  },
+          { to: "legendary", p: 0.35  },
+          { to: "immortal",  p: 0.21  },
+        ]
+      },
+      {
+        from: "uncommon", label: "アンコモン(装備レベル：15～50)合計99.2%",
+        outcomes: [
+          { to: "uncommon",  p: 0.095 },
+          { to: "rare",      p: 0.23  },
+          { to: "legendary", p: 0.31  },
+          { to: "immortal",  p: 0.23  },
+          { to: "arcana",    p: 0.12  },
+          { to: "celestial",    p: 0.007 },
+        ]
+      },
+      {
+        from: "rare", label: "レア(装備レベル：30～50)合計99%",
+        outcomes: [
+          { to: "uncommon",  p: 0.027 },
+          { to: "rare",      p: 0.14  },
+          { to: "legendary", p: 0.28  },
+          { to: "immortal",  p: 0.28  },
+          { to: "arcana",    p: 0.17  },
+          { to: "beyond",    p: 0.066 },
+          { to: "celestial", p: 0.027 },
+        ]
+      },
+      {
+        from: "legendary", label: "レジェンダリー(装備レベル：40～65)合計100.1%",
+        outcomes: [
+          { to: "uncommon",      p: 0.017 },
+          { to: "legendary", p: 0.17  },
+          { to: "immortal",  p: 0.31  },
+          { to: "arcana",    p: 0.27  },
+          { to: "beyond",    p: 0.14  },
+          { to: "celestial", p: 0.094 },
+        ]
+      },
+      {
+        from: "immortal", label: "イモータル(装備レベル：50～80)合計100.1%",
+        outcomes: [
+          { to: "immortal",  p: 0.21  },
+          { to: "arcana",    p: 0.30  },
+          { to: "beyond",    p: 0.26  },
+          { to: "celestial", p: 0.20  },
+          { to: "divine",    p: 0.031 },
+        ]
+      },
+      {
+        from: "arcana", label: "アルカナ(装備レベル：65～80)合計99.9%",
+        outcomes: [
+          { to: "arcana",    p: 0.42  },
+          { to: "beyond",    p: 0.25  },
+          { to: "celestial", p: 0.29  },
+          { to: "divine",    p: 0.033 },
+          { to: "cosmic",    p: 0.006 },
+        ]
+      },
+      {
+        from: "beyond", label: "ビヨンド(装備レベル：未判明)合計100.5%",
+        outcomes: [
+          { to: "beyond",    p: 0.51  },
+          { to: "celestial", p: 0.40  },
+          { to: "divine",    p: 0.084 },
+          { to: "cosmic",    p: 0.011 },
+        ]
+      },
+      {
+        from: "celestial", label: "セレスティアル(装備レベル：未判明)合計99.9%",
+        outcomes: [
+          { to: "celestial", p: 0.80  },
+          { to: "divine",    p: 0.17  },
+          { to: "cosmic",    p: 0.029 },
+        ]
+      },
+      {
+        from: "divine", label: "ディバイン(装備レベル：未判明)合計99.8%",
+        outcomes: [
+  　　　　{ to: "celestial", p: 0.15  },
+          { to: "divine",    p: 0.79  },
+          { to: "cosmic",    p: 0.058  },
+        ]
+      },
+      {
+        from: "cosmic", label: "コズミック(装備レベル：未判明)合計100%",
+        outcomes: [
+          { to: "divine",    p: 0.18  },
+          { to: "cosmic",    p: 0.82  },
+        ]
+      },
+    ];
+
+    function renderRow(row) {
+      const outcomes = row.outcomes;
+      const rarity   = rarityByKey.get(row.from);
+
+      const segments = outcomes.map(o => {
+        const r   = rarityByKey.get(o.to);
+        const pct = (o.p * 100).toFixed(1);
+        return `<span class="prob-seg"
+          style="width:${o.p * 100}%; background:${r.color};"
+          title="${r.name} ${pct}%"></span>`;
+      }).join("");
+
+      const legend = outcomes.map(o => {
+        const r   = rarityByKey.get(o.to);
+        const pct = (o.p * 100).toFixed(1).replace(/\.0$/, "");
+        return `<span>
+          <span class="dot" style="background:${r.color};"></span>
+          <span class="${r.cls}">${r.name}</span>
+          <span class="pct">${pct}%</span>
+        </span>`;
+      }).join("");
+
+      return `
+        <div class="prob-row">
+          <div class="prob-row-head">
+            <span class="name ${rarity.cls}">${row.label}</span>
+            <span class="sub">↓</span>
+          </div>
+          <div class="prob-bar">${segments}</div>
+          <div class="prob-legend">${legend}</div>
+        </div>`;
+    }
+
+    const left=rows.slice(0,5);
+const right=rows.slice(5);
+document.getElementById("list").innerHTML=`
+<div class="prob-col">${left.map(renderRow).join("")}</div>
+<div class="prob-col">${right.map(renderRow).join("")}</div>`;
+
+    // ---- 祈願（抽選）機能 ----
+
+    const raritySelect = document.getElementById("raritySelect");
+    const drawBtn       = document.getElementById("drawBtn");
+    const drawUntilBtn  = document.getElementById("drawUntilBtn");
+    const drawResultEl  = document.getElementById("drawResult");
+
+    // プルダウンを構築（rowsの順＝コモン→コズミック）
+    raritySelect.innerHTML = rows.map(row => {
+      const r = rarityByKey.get(row.from);
+      return `<option value="${row.from}">${r.name}</option>`;
+    }).join("");
+
+    // 指定レアリティの排出テーブルから1回抽選し、排出先レアリティキーを返す
+    // ※合計が100%でない行があるため、合計値で正規化してから抽選する
+    function weightedDraw(outcomes) {
+      const total = outcomes.reduce((s, o) => s + o.p, 0);
+      let r = Math.random() * total;
+      for (const o of outcomes) {
+        if (r < o.p) return o.to;
+        r -= o.p;
+      }
+      return outcomes[outcomes.length - 1].to;
+    }
+
+    // その行の排出候補の中で、rarities配列における順位が最も高い（＝最上位の）レアリティを返す
+    function getTopOutcomeKey(row) {
+      let best = row.outcomes[0].to;
+      let bestIdx = rarities.findIndex(x => x.key === best);
+      for (const o of row.outcomes) {
+        const idx = rarities.findIndex(x => x.key === o.to);
+        if (idx > bestIdx) {
+          bestIdx = idx;
+          best = o.to;
+        }
+      }
+      return best;
+    }
+
+    function showDrawResult(html, rarityKey) {
+      const r = rarityByKey.get(rarityKey);
+      drawResultEl.style.borderLeftColor = r.color;
+      drawResultEl.innerHTML = html;
+      drawResultEl.classList.remove("show");
+      // アニメーションを再トリガー
+      void drawResultEl.offsetWidth;
+      drawResultEl.classList.add("show");
+    }
+
+    function getSelectedRow() {
+      const key = raritySelect.value;
+      return rows.find(r => r.from === key);
+    }
+
+    drawBtn.addEventListener("click", () => {
+      const row = getSelectedRow();
+      if (!row) return;
+      const resultKey = weightedDraw(row.outcomes);
+      const r = rarityByKey.get(resultKey);
+      showDrawResult(`<span class="${r.cls}">${r.name}</span>をGET！`, resultKey);
+    });
+
+    drawUntilBtn.addEventListener("click", () => {
+      const row = getSelectedRow();
+      if (!row) return;
+      const targetKey = getTopOutcomeKey(row);
+      const CAP = 5000000; // 無限ループ防止の安全上限
+      let count = 0;
+      let resultKey;
+      do {
+        resultKey = weightedDraw(row.outcomes);
+        count++;
+      } while (resultKey !== targetKey && count < CAP);
+
+      const r = rarityByKey.get(targetKey);
+      showDrawResult(
+        `<span class="count">${count}回で</span><span class="${r.cls}">${r.name}</span>をGET！`,
+        targetKey
+      );
+    });
+  </script>
+</body>
+</html>
